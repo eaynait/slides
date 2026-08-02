@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>waterdrop agent — a 24/7 ops agent for our projects</title>
+  <meta name="description"
+    content="Engineering share: what the waterdrop agent is, where it runs, how capabilities get picked, and how much autonomy each one gets." />
+  <style>
+    /* ───────────────────────────────────────────────────────────
+       waterdrop agent — engineering share
+       Single self-contained file. No build, no dependencies.
+       Canvas is a fixed 1720×900 stage scaled to fit the viewport.
+       ─────────────────────────────────────────────────────────── */
+
+    :root {
+      --paper: #fbfaf6;
+      --paper-deep: #f4efe6;
+      --ink: #22211d;
+      --muted: #716d63;
+      --faint: #918b7d;
+      --line: #e3dacb;
+      --line-strong: #cfc3b0;
+
+      --nav: #f3eee5;
+      --nav-ink: #26231f;
+      --nav-muted: #706b60;
+
+      --teal: #3e7e74;
+      --blue: #4a6f91;
+      --coral: #c76752;
+      --gold: #aa7a36;
+      --lavender: #6f6fae;
+
+      --shadow: 0 24px 70px rgba(32, 31, 27, 0.12);
+      --radius: 8px;
+      --side: 320px;
+      --deck-width: 1720px;
+      --deck-height: 900px;
+      --deck-scale: 1;
+      --frame-gap: 16px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+        "Times New Roman", "Songti SC", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI",
+        "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+    }
+
+    body {
+      background-color: #f7f5ef;
+      background-image:
+        linear-gradient(rgba(180, 168, 148, 0.16) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(180, 168, 148, 0.16) 1px, transparent 1px);
+      background-size: 26px 26px;
+      color: var(--ink);
+      font-family: var(--sans);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── frame ───────────────────────────────────────────────── */
+
+    .deck-shell {
+      width: var(--deck-width);
+      height: var(--deck-height);
+      transform: scale(var(--deck-scale));
+      transform-origin: center center;
+      flex: none;
+    }
+
+    .deck-frame {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: var(--side) 1fr;
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    /* ── sidebar ─────────────────────────────────────────────── */
+
+    .sidebar {
+      background: var(--nav);
+      border-right: 1px solid var(--line);
+      padding: 34px 26px 22px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .brand-eyebrow {
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      color: var(--nav-muted);
+      margin: 0 0 12px;
+    }
+
+    .brand-title {
+      font-family: var(--serif);
+      font-size: 31px;
+      line-height: 1.24;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--nav-ink);
+      margin: 0 0 10px;
+    }
+
+    .brand-sub {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--nav-muted);
+      margin: 0 0 22px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 8px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+
+    .nav::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .nav::-webkit-scrollbar-thumb {
+      background: var(--line-strong);
+      border-radius: 4px;
+    }
+
+    .nav-item {
+      display: grid;
+      grid-template-columns: 30px 1fr;
+      gap: 10px;
+      align-items: start;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-left: 2px solid transparent;
+      border-radius: 5px;
+      padding: 11px 10px 12px;
+      cursor: pointer;
+      font: inherit;
+      color: var(--nav-muted);
+      transition: background 0.22s var(--ease), color 0.22s var(--ease),
+        border-color 0.22s var(--ease);
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    .nav-item.active {
+      background: #fffefb;
+      border-left-color: var(--coral);
+      box-shadow: 0 1px 3px rgba(32, 31, 27, 0.06);
+    }
+
+    .nav-no {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--faint);
+      padding-top: 2px;
+    }
+
+    .nav-item.active .nav-no {
+      color: var(--coral);
+    }
+
+    .nav-title {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      color: var(--nav-muted);
+      margin-bottom: 3px;
+    }
+
+    .nav-item.active .nav-title {
+      color: var(--nav-ink);
+    }
+
+    .nav-subtitle {
+      display: block;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--faint);
+    }
+
+    .deck-foot {
+      padding-top: 16px;
+      margin-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .progress {
+      height: 2px;
+      background: var(--line);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0;
+      background: var(--coral);
+      transition: width 0.35s var(--ease);
+    }
+
+    .counter {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--nav-muted);
+      margin-bottom: 12px;
+    }
+
+    .foot-note {
+      font-size: 11.5px;
+      line-height: 1.6;
+      color: var(--faint);
+    }
+
+    .foot-note b {
+      color: var(--nav-muted);
+      font-weight: 600;
+    }
+
+    /* ── stage ───────────────────────────────────────────────── */
+
+    .stage {
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 48px 68px 40px;
+      display: none;
+      overflow: hidden;
+    }
+
+    .slide.active {
+      display: block;
+    }
+
+    .slide-inner {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .kicker {
+      font-family: var(--mono);
+      font-size: 14px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--coral);
+      margin: 0 0 15px;
+    }
+
+    .slide-title {
+      font-family: var(--serif);
+      font-size: 52px;
+      line-height: 1.18;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      margin: 0 0 30px;
+    }
+
+    .lead {
+      font-size: 20px;
+      line-height: 1.7;
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 1180px;
+    }
+
+    .lead strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .slide p {
+      margin: 0 0 14px;
+    }
+
+    .slide a {
+      color: var(--blue);
+      text-decoration: none;
+      border-bottom: 1px solid rgba(74, 111, 145, 0.35);
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: var(--paper-deep);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: #4c463c;
+      white-space: nowrap;
+    }
+
+    /* ── cover ───────────────────────────────────────────────── */
+
+    .cover-date {
+      font-family: var(--mono);
+      font-size: 15px;
+      letter-spacing: 0.14em;
+      color: var(--coral);
+      margin: 0 0 26px;
+    }
+
+    .cover-title {
+      font-family: var(--serif);
+      font-size: 74px;
+      line-height: 1.14;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 28px;
+      max-width: 1120px;
+    }
+
+    .cover-sub {
+      font-size: 20px;
+      line-height: 1.75;
+      color: var(--muted);
+      max-width: 900px;
+      margin: 0 0 34px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      font-size: 14px;
+      color: var(--muted);
+      background: var(--paper-deep);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 14px;
+    }
+
+    /* ── layout helpers ──────────────────────────────────────── */
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 26px;
+      align-items: stretch;
+      align-content: start;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .two-col.wide-left {
+      grid-template-columns: 1.35fr 1fr;
+    }
+
+    .two-col.wide-right {
+      grid-template-columns: 1fr 1.35fr;
+    }
+
+    .three-col {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .stack-gap {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* ── panel + card ────────────────────────────────────────── */
+
+    .panel {
+      background: #fffefb;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+    }
+
+    .panel-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .panel-title::before {
+      content: "";
+      width: 3px;
+      height: 17px;
+      border-radius: 2px;
+      background: var(--coral);
+    }
+
+    .panel.accent-teal .panel-title::before {
+      background: var(--teal);
+    }
+
+    .panel.accent-blue .panel-title::before {
+      background: var(--blue);
+    }
+
+    .panel.accent-gold .panel-title::before {
+      background: var(--gold);
+    }
+
+    .card {
+      background: #fffefb;
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 26px 28px 28px;
+      box-shadow: 0 2px 6px rgba(32, 31, 27, 0.04);
+    }
+
+    .card.accent-teal {
+      border-top-color: var(--teal);
+    }
+
+    .card.accent-blue {
+      border-top-color: var(--blue);
+    }
+
+    .card.accent-coral {
+      border-top-color: var(--coral);
+    }
+
+    .card.accent-gold {
+      border-top-color: var(--gold);
+    }
+
+    .card.accent-lavender {
+      border-top-color: var(--lavender);
+    }
+
+    .big-number {
+      font-family: var(--serif);
+      font-size: 46px;
+      line-height: 1;
+      font-weight: 600;
+      color: var(--coral);
+      margin: 0 0 16px;
+    }
+
+    .card h3 {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.45;
+      margin: 0 0 12px;
+      color: var(--ink);
+    }
+
+    .card p {
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    /* ── bullets ─────────────────────────────────────────────── */
+
+    .bullets {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .bullets li {
+      position: relative;
+      padding-left: 22px;
+      font-size: 17px;
+      line-height: 1.7;
+      color: var(--muted);
+      margin-bottom: 13px;
+    }
+
+    .bullets li:last-child {
+      margin-bottom: 0;
+    }
+
+    .bullets li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 11px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--line-strong);
+    }
+
+    .bullets li strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .bullets.tight li {
+      margin-bottom: 9px;
+      font-size: 16.5px;
+    }
+
+    /* ── tables ──────────────────────────────────────────────── */
+
+    .material-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 16px;
+    }
+
+    .material-table th {
+      text-align: left;
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--faint);
+      border-bottom: 1px solid var(--line-strong);
+      padding: 0 16px 10px 0;
+    }
+
+    .material-table td {
+      border-bottom: 1px solid var(--line);
+      padding: 13px 16px 13px 0;
+      color: var(--muted);
+      line-height: 1.6;
+      vertical-align: top;
+    }
+
+    .material-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .material-table td:first-child {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .material-table.plain td:first-child {
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .material-table td.num {
+      font-family: var(--mono);
+      font-size: 14px;
+      color: var(--faint);
+      font-weight: 400;
+      width: 34px;
+    }
+
+    .material-table td.notch {
+      white-space: nowrap;
+      font-size: 14px;
+      color: var(--faint);
+      font-weight: 400;
+      text-align: right;
+      width: 122px;
+    }
+
+    .material-table.compact td,
+    .material-table.compact th {
+      padding-top: 9px;
+      padding-bottom: 9px;
+      font-size: 15.5px;
+    }
+
+    /* matrix (2×2) */
+    .matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 16px;
+    }
+
+    .matrix th,
+    .matrix td {
+      border: 1px solid var(--line);
+      padding: 17px 18px;
+      text-align: left;
+      line-height: 1.5;
+    }
+
+    .matrix thead th {
+      background: var(--paper-deep);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--faint);
+      font-weight: 600;
+    }
+
+    .matrix tbody th {
+      background: var(--paper-deep);
+      font-weight: 600;
+      color: var(--ink);
+      font-size: 15px;
+      width: 160px;
+    }
+
+    .matrix td {
+      color: var(--muted);
+      background: #fffefb;
+    }
+
+    .matrix td.hot {
+      color: var(--coral);
+      font-weight: 600;
+    }
+
+    /* ── diagram nodes ───────────────────────────────────────── */
+
+    .diagram {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .node {
+      background: #fffefb;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--line-strong);
+      border-radius: 6px;
+      padding: 17px 21px;
+    }
+
+    .node strong {
+      display: block;
+      font-size: 17px;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .node span {
+      display: block;
+      font-size: 15.5px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    .node.n-teal {
+      border-left-color: var(--teal);
+    }
+
+    .node.n-blue {
+      border-left-color: var(--blue);
+    }
+
+    .node.n-coral {
+      border-left-color: var(--coral);
+    }
+
+    .node.n-gold {
+      border-left-color: var(--gold);
+    }
+
+    /* ── flow (horizontal) ───────────────────────────────────── */
+
+    .flow {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+    }
+
+    .flow-node {
+      flex: 1;
+      background: #fffefb;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .flow-node.hub {
+      border-color: var(--teal);
+      background: #f7fbfa;
+      flex: 1.35;
+    }
+
+    .flow-node .fn-label {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--faint);
+      margin-bottom: 9px;
+    }
+
+    .flow-node.hub .fn-label {
+      color: var(--teal);
+    }
+
+    .flow-node .fn-title {
+      font-size: 18.5px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.4;
+      margin-bottom: 7px;
+    }
+
+    .flow-node .fn-desc {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    .flow-arrow {
+      flex: none;
+      width: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--line-strong);
+      font-size: 22px;
+    }
+
+    .hub-chips {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .hub-chip {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--teal);
+      background: #eef5f3;
+      border: 1px solid #cfe2dd;
+      border-radius: 5px;
+      padding: 6px 10px;
+      white-space: nowrap;
+    }
+
+    /* ── callout ─────────────────────────────────────────────── */
+
+    .callout {
+      border: 1px solid var(--line-strong);
+      border-left: 3px solid var(--coral);
+      background: #fffefb;
+      border-radius: 6px;
+      padding: 19px 23px;
+      font-size: 17px;
+      line-height: 1.7;
+      color: var(--muted);
+    }
+
+    .callout strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .callout.warn {
+      border-left-color: var(--gold);
+      background: #fdfaf3;
+    }
+
+    .callout.good {
+      border-left-color: var(--teal);
+      background: #f8fbfa;
+    }
+
+    .callout .co-label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--faint);
+      margin-bottom: 8px;
+    }
+
+    /* ── ladder ──────────────────────────────────────────────── */
+
+    .ladder {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .rung {
+      font-family: var(--mono);
+      font-size: 14.5px;
+      padding: 11px 16px;
+      border: 1px solid var(--line);
+      background: #fffefb;
+      border-radius: 5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .rung.now {
+      border-color: var(--teal);
+      background: #eef5f3;
+      color: var(--teal);
+      font-weight: 600;
+    }
+
+    .rung-sep {
+      padding: 0 10px;
+      color: var(--line-strong);
+      font-size: 15px;
+    }
+
+    /* ── quote / closer ──────────────────────────────────────── */
+
+    .closer {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .closer h2 {
+      font-family: var(--serif);
+      font-size: 62px;
+      line-height: 1.2;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 22px;
+      max-width: 1000px;
+    }
+
+    .closer p {
+      font-size: 19px;
+      line-height: 1.75;
+      color: var(--muted);
+      max-width: 780px;
+    }
+
+    /* ── entrance animation ──────────────────────────────────── */
+
+    .animate {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .slide.active .animate {
+      animation: rise 0.52s var(--ease) forwards;
+      animation-delay: calc(var(--i, 0) * 55ms);
+    }
+
+    @keyframes rise {
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .animate {
+        opacity: 1;
+        transform: none;
+      }
+
+      .slide.active .animate {
+        animation: none;
+      }
+    }
+
+    /* ── narrow screens: stack, scroll ───────────────────────── */
+
+    @media (max-width: 980px) {
+      body {
+        display: block;
+        overflow: auto;
+        height: auto;
+      }
+
+      .deck-shell {
+        width: auto;
+        height: auto;
+        transform: none;
+        padding: var(--frame-gap);
+      }
+
+      .deck-frame {
+        grid-template-columns: 1fr;
+        height: auto;
+        border-radius: 12px;
+      }
+
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .nav {
+        max-height: 260px;
+      }
+
+      .stage {
+        min-height: 70vh;
+      }
+
+      .slide {
+        position: relative;
+        inset: auto;
+        padding: 32px 26px 36px;
+      }
+
+      .slide-title {
+        font-size: 32px;
+      }
+
+      .cover-title {
+        font-size: 42px;
+      }
+
+      .two-col,
+      .three-col,
+      .two-col.wide-left,
+      .two-col.wide-right {
+        grid-template-columns: 1fr;
+      }
+
+      .flow {
+        flex-direction: column;
+      }
+
+      .flow-arrow {
+        width: auto;
+        height: 34px;
+        transform: rotate(90deg);
+      }
+    }
+
+    /* ── print → PDF (Cmd+P, landscape, no margins) ──────────── */
+
+    @page {
+      size: landscape;
+      margin: 0;
+    }
+
+    @media print {
+      body {
+        display: block;
+        overflow: visible;
+        height: auto;
+        background: #fff;
+      }
+
+      .deck-shell {
+        width: auto;
+        height: auto;
+        transform: none;
+      }
+
+      .deck-frame {
+        display: block;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        height: auto;
+      }
+
+      .sidebar,
+      .kbd-hint {
+        display: none !important;
+      }
+
+      .stage {
+        overflow: visible;
+      }
+
+      .slide {
+        display: block !important;
+        position: relative;
+        inset: auto;
+        width: 1120px;
+        height: 700px;
+        padding: 48px 56px;
+        page-break-after: always;
+        break-after: page;
+        overflow: hidden;
+      }
+
+      .animate {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+      }
+    }
+
+    /* ── keyboard hint ───────────────────────────────────────── */
+
+    .kbd-hint {
+      position: fixed;
+      right: 14px;
+      bottom: 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--faint);
+      opacity: 0.75;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="deck-shell">
+    <div class="deck-frame">
+
+      <!-- ── sidebar ─────────────────────────────────────────── -->
+      <aside class="sidebar">
+        <p class="brand-eyebrow">engineering share</p>
+        <h1 class="brand-title">waterdrop agent</h1>
+        <p class="brand-sub">A 24/7 ops agent that watches our projects and tells us what changed.</p>
+
+        <nav class="nav" id="slideNav"></nav>
+
+        <div class="deck-foot">
+          <div class="progress">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+          <div class="counter">
+            <span id="currentIndex">01</span>
+            <span id="totalIndex">00</span>
+          </div>
+          <p class="foot-note">
+            <b>← → / Space</b> to navigate &nbsp;·&nbsp; <b>Cmd+P</b> to export PDF
+          </p>
+        </div>
+      </aside>
+
+      <!-- ── stage ───────────────────────────────────────────── -->
+      <main class="stage" id="stage">
+
+        <!-- 0 · cover -->
+        <section class="slide active">
+          <div class="slide-inner" style="justify-content: center">
+            <p class="cover-date animate" style="--i: 0">2026 / 08</p>
+            <h2 class="cover-title animate" style="--i: 1">waterdrop agent</h2>
+            <p class="cover-sub animate" style="--i: 2">
+              A 24/7 ops agent that watches our projects and tells us what changed —
+              on a schedule, with the evidence attached.
+            </p>
+            <div class="chips animate" style="--i: 3">
+              <span class="chip">Always-on</span>
+              <span class="chip">MCP analyzers</span>
+              <span class="chip">Markdown control plane</span>
+              <span class="chip">Trust ladder</span>
+              <span class="chip">Read-only, for now</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 1 · agenda -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Opening</p>
+            <h2 class="slide-title animate" style="--i: 1">Three things I want to get across</h2>
+            <div class="three-col">
+              <div class="card accent-teal animate" style="--i: 2">
+                <p class="big-number">01</p>
+                <h3>There is a pile of work nobody scheduled</h3>
+                <p>Checking dashboards, triaging alert storms, answering "is X healthy?" — every week, by hand.</p>
+              </div>
+              <div class="card accent-blue animate" style="--i: 3">
+                <p class="big-number" style="color: var(--blue)">02</p>
+                <h3>An agent can take the reading half of it</h3>
+                <p>It wakes on a schedule, pulls the telemetry itself, and posts a conclusion you can check.</p>
+              </div>
+              <div class="card accent-coral animate" style="--i: 4">
+                <p class="big-number">03</p>
+                <h3>The hard part is not capability — it's how much rope</h3>
+                <p>Everything here starts read-only and climbs on evidence. That constraint is the design.</p>
+              </div>
+            </div>
+            <p class="lead animate" style="--i: 5; margin-top: 30px">
+              Nothing in this deck touches production today. The goal of the next month is a
+              <strong>track record</strong>, not more features.
+            </p>
+          </div>
+        </section>
+
+        <!-- 2 · toil -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 1 / The problem</p>
+            <h2 class="slide-title animate" style="--i: 1">The work nobody scheduled</h2>
+            <div class="two-col wide-left">
+              <div class="panel animate" style="--i: 2">
+                <p class="panel-title">What one of us does by hand, every week</p>
+                <ul class="bullets">
+                  <li>Open dashboards each morning to check whether the <strong>indexers are still moving</strong></li>
+                  <li>Dig through an <strong>alert storm</strong> to find the one alert that mattered</li>
+                  <li>Trace a regression across <strong>deploy history, logs and the database</strong> — manually</li>
+                  <li>Answer <strong>"is X healthy?"</strong> in Slack, again</li>
+                  <li>Notice three days late that a batch landed with <strong>empty fields</strong></li>
+                </ul>
+              </div>
+              <div class="stack-gap animate" style="--i: 3">
+                <div class="callout">
+                  <span class="co-label">Google SRE calls this</span>
+                  <strong>Toil.</strong> Manual · repetitive · automatable · reactive ·
+                  no lasting value · and it grows linearly with the number of projects we run.
+                </div>
+                <div class="node n-coral">
+                  <strong>Four projects, one rotation</strong>
+                  <span>The list only gets longer. Every new service adds another dashboard someone has to remember to
+                    open.</span>
+                </div>
+                <div class="node n-gold">
+                  <strong>The expensive part isn't the checking</strong>
+                  <span>It's the gap between something breaking and someone noticing. That gap is measured in
+                    hours.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3 · what it is / is not -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 1 / Definition</p>
+            <h2 class="slide-title animate" style="--i: 1">What it is, and what it is not</h2>
+            <div class="two-col">
+              <div class="panel accent-teal animate" style="--i: 2">
+                <p class="panel-title">What it is</p>
+                <p class="lead" style="font-size: 18px; margin-bottom: 20px">
+                  A long-running agent on a small VPS. It wakes on a schedule or when you message it,
+                  pulls the telemetry itself, and posts a conclusion <strong>with the evidence attached</strong>.
+                </p>
+                <ul class="bullets tight">
+                  <li>Its <strong>brain</strong> is an LLM behind our internal gateway</li>
+                  <li>Its <strong>hands</strong> are MCP analyzers — ordinary TypeScript</li>
+                  <li>Its <strong>instructions</strong> are markdown files in a git repo</li>
+                </ul>
+              </div>
+              <div class="panel animate" style="--i: 3">
+                <p class="panel-title">What it is not</p>
+                <ul class="bullets">
+                  <li><strong>Not a chatbot.</strong> Most of its output arrives without anyone asking for it.</li>
+                  <li><strong>Not an autopilot.</strong> It does not touch production. Every capability on the roadmap
+                    starts read-only.</li>
+                  <li><strong>Not a black box.</strong> Every conclusion ships with the queries it ran and the numbers it
+                    saw.</li>
+                </ul>
+                <div class="callout good" style="margin-top: 20px">
+                  Default posture: <strong>read and tell</strong>. It earns the right to act.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4 · where it runs -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 2 / How it works</p>
+            <h2 class="slide-title animate" style="--i: 1">Where it runs</h2>
+
+            <div class="flow animate" style="--i: 2; margin-bottom: 28px">
+              <div class="flow-node">
+                <div class="fn-label">Author</div>
+                <div class="fn-title">Your editor</div>
+                <div class="fn-desc">Skills and tasks, written as markdown</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-label">Transport</div>
+                <div class="fn-title">Private git repo</div>
+                <div class="fn-desc"><code>control/</code> humans write · <code>agent-out/</code> agent writes</div>
+              </div>
+              <div class="flow-arrow">⇄</div>
+              <div class="flow-node hub">
+                <div class="fn-label">Runtime</div>
+                <div class="fn-title">Gateway — always on</div>
+                <div class="fn-desc">systemd service, survives logout and reboot</div>
+                <div class="hub-chips">
+                  <span class="hub-chip">cron tick 60s</span>
+                  <span class="hub-chip">MCP analyzers (TS)</span>
+                </div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-label">Output</div>
+                <div class="fn-title">Slack + report</div>
+                <div class="fn-desc">Conclusion to the channel, markdown back to the repo</div>
+              </div>
+            </div>
+
+            <div class="three-col animate" style="--i: 3">
+              <div class="card accent-blue">
+                <h3>2 vCPU / 4 GB, ~$10 a month</h3>
+                <p>The agent spends its life waiting on API calls. CPU was never the constraint.</p>
+              </div>
+              <div class="card accent-gold">
+                <h3>One box, on purpose</h3>
+                <p>The scheduler uses a single-host file lock. A second box would double-fire every job.</p>
+              </div>
+              <div class="card accent-teal">
+                <h3>Rebuildable in a minute</h3>
+                <p>Nothing precious lives on it. Break it, reinstall it, same IP. That is the whole disaster plan.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5 · control plane -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 2 / How it works</p>
+            <h2 class="slide-title animate" style="--i: 1">The control plane is a git repo</h2>
+            <p class="lead animate" style="--i: 2">
+              Markdown goes in, markdown comes out. <strong>Nobody SSHes in to change what the agent does.</strong>
+            </p>
+            <div class="two-col wide-left">
+              <div class="panel animate" style="--i: 3">
+                <table class="material-table compact">
+                  <thead>
+                    <tr>
+                      <th>Rule</th>
+                      <th>Why</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>One writer per directory</td>
+                      <td>Humans write <code>control/</code>, the agent writes <code>agent-out/</code>. Two writers on
+                        one file is a guaranteed conflict.</td>
+                    </tr>
+                    <tr>
+                      <td>Only the sync script touches git</td>
+                      <td>The agent just writes files. An agent that runs <code>git</code> commands will eventually
+                        force-push something.</td>
+                    </tr>
+                    <tr>
+                      <td>The agent's own state stays out</td>
+                      <td>Config, memory and job state change constantly — in the repo they would flood the history.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Only variable <em>names</em> live in the repo</td>
+                      <td>Values live in the secret manager and are injected at process start. The repo is readable by
+                        the whole org.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="stack-gap animate" style="--i: 4">
+                <div class="callout good">
+                  <span class="co-label">The payoff</span>
+                  Editing a skill is editing a markdown file. <strong>No restart, no deploy</strong> — the
+                  directory is rescanned and the change is live on the next run.
+                </div>
+                <div class="node n-blue">
+                  <strong>Sync is boring on purpose</strong>
+                  <span>A cron'd shell script with a file lock, commit-first, and abort-on-conflict. One committer, no
+                    merge logic.</span>
+                </div>
+                <div class="node n-teal">
+                  <strong>Verified in both directions</strong>
+                  <span>The history contains commits from a laptop and auto-commits from the box. That was the
+                    acceptance test.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6 · four beats -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 2 / How it works</p>
+            <h2 class="slide-title animate" style="--i: 1">Every capability is the same four beats</h2>
+
+            <div class="flow animate" style="--i: 2; margin-bottom: 30px">
+              <div class="flow-node">
+                <div class="fn-label">01</div>
+                <div class="fn-title">Trigger</div>
+                <div class="fn-desc">A cron tick, an event, or someone @-mentions it in Slack</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-label">02</div>
+                <div class="fn-title">Gather</div>
+                <div class="fn-desc">An MCP analyzer pulls the raw data. No LLM in this step.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-label">03</div>
+                <div class="fn-title">Conclude</div>
+                <div class="fn-desc">A skill applies the judgment: hypothesis, evidence, confidence</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-label">04</div>
+                <div class="fn-title">Push</div>
+                <div class="fn-desc">Slack message, plus a markdown report committed to the repo</div>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="panel accent-teal animate" style="--i: 3">
+                <p class="panel-title">The logic lives in exactly one place</p>
+                <p style="font-size: 17px; line-height: 1.7; color: var(--muted); margin: 0">
+                  A <strong style="color: var(--ink)">skill</strong> is a markdown file describing how to judge one
+                  thing. Written once,
+                  shared by every trigger. The scheduled run and the Slack question execute the same file.
+                </p>
+              </div>
+              <div class="panel accent-blue animate" style="--i: 4">
+                <p class="panel-title">Scheduled jobs are thin pointers</p>
+                <p style="font-size: 17px; line-height: 1.7; color: var(--muted); margin: 0">
+                  A cron entry says nothing more than <em>"read <code>control/tasks/X.md</code> and follow it."</em>
+                  Change the behaviour by editing the task, never by touching the schedule.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7 · the grid -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 3 / Picking the work</p>
+            <h2 class="slide-title animate" style="--i: 1">Where the ideas come from</h2>
+            <p class="lead animate" style="--i: 2">
+              Not a wishlist — a grid. Fix one project, move one square along any axis,
+              and a new candidate falls out.
+            </p>
+            <div class="panel animate" style="--i: 3">
+              <table class="material-table">
+                <thead>
+                  <tr>
+                    <th style="width: 210px">Axis</th>
+                    <th style="width: 420px">Values</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Capability primitive</td>
+                    <td>sense → analyze → judge → communicate → <strong style="color: var(--coral)">act</strong></td>
+                    <td>The most productive axis. The first four are read-only; <strong>act</strong> is the risk
+                      boundary.</td>
+                  </tr>
+                  <tr>
+                    <td>Domain</td>
+                    <td>infra · data pipeline · app perf · alerts · compliance · cost</td>
+                    <td>Our projects already slice this way</td>
+                  </tr>
+                  <tr>
+                    <td>Trigger</td>
+                    <td>cron · event · conversation</td>
+                    <td>Conversation has a human present, so it can be looser than cron</td>
+                  </tr>
+                  <tr>
+                    <td>Autonomy notch</td>
+                    <td>read-only → suggest → human-approved → full auto</td>
+                    <td>How much rope it gets. Set per capability, and it moves.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="callout animate" style="--i: 4; margin-top: 22px">
+              One project run through the grid reliably yields four or five candidates. Then filter by toil
+              characteristics, and rank by
+              <code>frequency × pain × cost-of-error ÷ (build cost × risk)</code>.
+            </div>
+          </div>
+        </section>
+
+        <!-- 8 · capability map -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 3 / Picking the work</p>
+            <h2 class="slide-title animate" style="--i: 1">What came out of the grid</h2>
+            <div class="two-col">
+              <div class="panel animate" style="--i: 2">
+                <table class="material-table compact plain">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Capability</th>
+                      <th style="text-align: right">Starts at</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="num">01</td>
+                      <td>Indexer freshness watchdog</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                    <tr>
+                      <td class="num">02</td>
+                      <td>Root-cause skill — suspect the last deploy first</td>
+                      <td class="notch">suggest</td>
+                    </tr>
+                    <tr>
+                      <td class="num">03</td>
+                      <td>Daily health digest across projects</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                    <tr>
+                      <td class="num">04</td>
+                      <td>Alert correlation and de-noising</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                    <tr>
+                      <td class="num">05</td>
+                      <td>Incremental content QA on new batches</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                    <tr>
+                      <td class="num">06</td>
+                      <td>Web-vitals and GraphQL health sweep</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel animate" style="--i: 3">
+                <table class="material-table compact plain">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Capability</th>
+                      <th style="text-align: right">Starts at</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="num">07</td>
+                      <td>Dimension-slice attribution on anomalies</td>
+                      <td class="notch">suggest</td>
+                    </tr>
+                    <tr>
+                      <td class="num">08</td>
+                      <td>Compliance rules as code, decisions logged</td>
+                      <td class="notch">approved</td>
+                    </tr>
+                    <tr>
+                      <td class="num">09</td>
+                      <td>Cost-spike sentinel</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                    <tr>
+                      <td class="num">10</td>
+                      <td>Half-automatic runbook repair</td>
+                      <td class="notch">approved</td>
+                    </tr>
+                    <tr>
+                      <td class="num">11</td>
+                      <td>Findings → tracker cards and issue comments</td>
+                      <td class="notch">read-only</td>
+                    </tr>
+                    <tr>
+                      <td class="num">12</td>
+                      <td>Small-bug auto-fix — opens a PR, never merges</td>
+                      <td class="notch">approved</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="callout good animate" style="--i: 4; margin-top: 14px">
+              Starting with <strong>01</strong> and <strong>03</strong> — pure read, zero blast radius,
+              and output every single day. That is what a track record is made of.
+            </div>
+          </div>
+        </section>
+
+        <!-- 9 · liveness vs content -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 3 / Picking the work</p>
+            <h2 class="slide-title animate" style="--i: 1">Two of these look identical. They are not.</h2>
+            <div class="two-col">
+              <div class="card accent-teal animate" style="--i: 2">
+                <p class="big-number" style="color: var(--teal)">01</p>
+                <h3>Liveness — is it moving?</h3>
+                <p style="margin-bottom: 14px">
+                  Walk every indexer × selector cursor in the state table and ask whether it advanced
+                  since the last check.
+                </p>
+                <p><strong style="color: var(--ink)">Catches: a stuck indexer.</strong></p>
+              </div>
+              <div class="card accent-coral animate" style="--i: 3">
+                <p class="big-number">05</p>
+                <h3>Content — is what moved correct?</h3>
+                <p style="margin-bottom: 14px">
+                  Sample the newest batch. Missing blocks, empty fields, scores that jumped
+                  further than they should.
+                </p>
+                <p><strong style="color: var(--ink)">Catches: a healthy indexer writing garbage.</strong></p>
+              </div>
+            </div>
+            <div class="stack-gap animate" style="--i: 4; margin-top: 16px">
+              <div class="callout warn">
+                <span class="co-label">Why both</span>
+                Neither substitutes for the other. A freshness watchdog is <strong>completely blind to bad
+                  data</strong> — the cursor advances beautifully while every row it wrote is wrong.
+              </div>
+              <div class="node n-blue">
+                <strong>v1 ships both inside a single cron job</strong>
+                <span>Check the cursor, then spot-check the batch. Content QA goes event-triggered later — once the
+                  exposure window matters, a wrong public score is worth catching in seconds, not on the next
+                  tick.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10 · autonomy -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 4 / How much rope</p>
+            <h2 class="slide-title animate" style="--i: 1">Autonomy is a risk question, not an ROI question</h2>
+            <div class="two-col">
+              <div class="panel animate" style="--i: 2">
+                <p class="panel-title">The trust ladder</p>
+                <div class="ladder">
+                  <span class="rung now">read-only</span>
+                  <span class="rung-sep">→</span>
+                  <span class="rung">suggest</span>
+                  <span class="rung-sep">→</span>
+                  <span class="rung">human-approved</span>
+                  <span class="rung-sep">→</span>
+                  <span class="rung">full auto</span>
+                </div>
+                <ul class="bullets tight">
+                  <li>Every capability tracks its own <strong>hit rate and false-positive rate</strong></li>
+                  <li>Hit the bar, it <strong>promotes itself</strong></li>
+                  <li>Burn the error budget, it <strong>demotes itself</strong></li>
+                  <li>Not auditable or not reversible → <strong>never full auto</strong></li>
+                  <li>Anything eating untrusted input drops one rung, permanently</li>
+                </ul>
+              </div>
+              <div class="stack-gap animate" style="--i: 3">
+                <div class="panel accent-gold">
+                  <p class="panel-title">Reversibility × blast radius</p>
+                  <table class="matrix">
+                    <thead>
+                      <tr>
+                        <th></th>
+                        <th>Reversible</th>
+                        <th>Irreversible</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th>Small radius</th>
+                        <td>full auto</td>
+                        <td>human-approved</td>
+                      </tr>
+                      <tr>
+                        <th>Large radius</th>
+                        <td>auto + canary + rollback</td>
+                        <td class="hot">two-person rule</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="callout">
+                  Great ROI does not buy autonomy. Anything landing in
+                  <strong>irreversible × large radius</strong> starts at suggest-only and climbs on evidence.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 11 · guardrails -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 4 / How much rope</p>
+            <h2 class="slide-title animate" style="--i: 1">Guardrails, because it eats untrusted input</h2>
+            <div class="callout warn animate" style="--i: 2; margin-bottom: 22px">
+              <span class="co-label">The number that settles the argument</span>
+              The agent reads logs, and logs contain whatever a stranger typed. In Anthropic's own containment
+              testing, prompt injection got past the model and leaked credentials in
+              <strong>24 out of 25 attempts</strong>. Asking the model to be careful is not a control.
+            </div>
+            <div class="panel animate" style="--i: 3">
+              <table class="material-table compact">
+                <thead>
+                  <tr>
+                    <th style="width: 330px">Control</th>
+                    <th>What it actually does</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Credential proxy + egress allowlist</td>
+                    <td>The agent never holds a key, and can only reach hosts on the list</td>
+                  </tr>
+                  <tr>
+                    <td>Plan, then apply</td>
+                    <td>Any action first emits <em>what it will do · blast radius · rollback</em>. A human approves the
+                      plan, not the outcome.</td>
+                  </tr>
+                  <tr>
+                    <td>Human gate before irreversible calls</td>
+                    <td>Execution interrupts; the approval itself is written to the audit trail</td>
+                  </tr>
+                  <tr>
+                    <td>Error-budget demotion</td>
+                    <td>A capability burning through its budget drops to recommend-only on its own</td>
+                  </tr>
+                  <tr>
+                    <td>Least-privilege tools</td>
+                    <td>Shell commands matched by AST, not by string. Dangerous verbs prompt.</td>
+                  </tr>
+                  <tr>
+                    <td>Security config is out of reach</td>
+                    <td>SSH keys and policy live where neither the agent, cron, nor git sync can write to them</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="callout animate" style="--i: 4; margin-top: 20px">
+              The rule underneath all six: <strong>a protected system must never be able to edit its own security
+                policy.</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- 12 · prior art -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 4 / How much rope</p>
+            <h2 class="slide-title animate" style="--i: 1">Prior art: borrow, integrate, or skip</h2>
+            <p class="lead animate" style="--i: 2">
+              The rule: <strong>open source you can self-host is integrable. Closed SaaS is only ever a pattern to
+                copy.</strong>
+            </p>
+            <div class="panel animate" style="--i: 3">
+              <table class="material-table compact">
+                <thead>
+                  <tr>
+                    <th style="width: 260px">Source</th>
+                    <th style="width: 200px">Verdict</th>
+                    <th>What we take</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>dbt source freshness</td>
+                    <td>copy the implementation</td>
+                    <td>Cursor as <code>loaded_at</code>, warn/error thresholds, non-zero exit gates the deploy</td>
+                  </tr>
+                  <tr>
+                    <td>OPA / Rego / Conftest</td>
+                    <td>strong borrow</td>
+                    <td>Compliance rules as code; the decision log goes straight into the audit trail</td>
+                  </tr>
+                  <tr>
+                    <td>GitHub MCP server</td>
+                    <td>integrate directly</td>
+                    <td>Read issues, comment, label, open PRs — never merge</td>
+                  </tr>
+                  <tr>
+                    <td>Anthropic containment writeup</td>
+                    <td>borrow, non-negotiable</td>
+                    <td>Sandbox, egress allowlist, credential proxy</td>
+                  </tr>
+                  <tr>
+                    <td>HolmesGPT</td>
+                    <td><strong style="color: var(--coral)">downgraded to borrow</strong></td>
+                    <td>Its investigation prompts and the "blame the last deploy first" heuristic</td>
+                  </tr>
+                  <tr>
+                    <td>incident.io · Rootly · PagerDuty</td>
+                    <td>pattern only</td>
+                    <td>Citation + confidence pipeline · three-axis alert grouping · report deltas, not state</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="callout animate" style="--i: 4; margin-top: 20px">
+              <span class="co-label">Why HolmesGPT got downgraded</span>
+              We already have an agent. Embedding theirs means an agent inside an agent — two LLM loops, double the
+              tokens, undebuggable. And the investigation loop was never the hard part;
+              <strong>the data-source connectors are</strong>, and those we still have to write ourselves.
+            </div>
+          </div>
+        </section>
+
+        <!-- 13 · status -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 5 / Status</p>
+            <h2 class="slide-title animate" style="--i: 1">Where it stands</h2>
+            <div class="two-col">
+              <div class="panel accent-teal animate" style="--i: 2">
+                <p class="panel-title">Shipped</p>
+                <ul class="bullets tight">
+                  <li>VPS provisioned, agent installed, model wired to the internal gateway</li>
+                  <li><strong>Always-on</strong> via systemd — survives logout and reboot</li>
+                  <li><strong>Secrets in a managed vault</strong>, injected at process start. No plaintext key anywhere
+                    on disk.</li>
+                  <li><strong>Two-way git sync</strong>, verified in both directions</li>
+                  <li><strong>Slack over Socket Mode</strong> — no inbound port, no public URL, user allowlist enforced
+                    by default</li>
+                </ul>
+              </div>
+              <div class="panel accent-blue animate" style="--i: 3">
+                <p class="panel-title">Next</p>
+                <ul class="bullets tight">
+                  <li>First skill and first scheduled task</li>
+                  <li>First MCP analyzer: <strong>logs → performance verdict</strong></li>
+                  <li>Second analyzer: <strong>on-call alert triage</strong></li>
+                  <li>Then capabilities <strong>01</strong> and <strong>03</strong>, running daily</li>
+                </ul>
+                <div class="callout good" style="margin-top: 20px">
+                  Deliberately still on the read-only rung. The point of the next month is a
+                  <strong>track record</strong>, not more features.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 14 · extend -->
+        <section class="slide">
+          <div class="slide-inner">
+            <p class="kicker animate" style="--i: 0">Part 5 / Your turn</p>
+            <h2 class="slide-title animate" style="--i: 1">Adding your own capability</h2>
+            <p class="lead animate" style="--i: 2">
+              Extensions are <strong>MCP servers</strong>, not plugins for whatever agent runtime we happen to run
+              today.
+              Write TypeScript, keep your options open.
+            </p>
+            <div class="three-col">
+              <div class="card accent-teal animate" style="--i: 3">
+                <p class="big-number" style="color: var(--teal)">01</p>
+                <h3>Write an analyzer</h3>
+                <p>An MCP server in TypeScript that fetches one thing and returns structured data. No LLM inside it — it
+                  should be testable like any other module.</p>
+              </div>
+              <div class="card accent-blue animate" style="--i: 4">
+                <p class="big-number" style="color: var(--blue)">02</p>
+                <h3>Write a skill</h3>
+                <p>A markdown file: what to look at, how to judge it, what "bad" looks like. Commit it under
+                  <code>control/skills/</code>.
+                </p>
+              </div>
+              <div class="card accent-coral animate" style="--i: 5">
+                <p class="big-number">03</p>
+                <h3>Point a job at it</h3>
+                <p>A one-line scheduled entry — or just @-mention the agent in Slack. Same skill runs either way.</p>
+              </div>
+            </div>
+            <div class="callout animate" style="--i: 6; margin-top: 26px">
+              Agent-drafted skills go through a <strong>review gate</strong>: staged, diffed, approved by a
+              human before they can run. Same bar as any other code we ship.
+            </div>
+          </div>
+        </section>
+
+        <!-- 15 · closer -->
+        <section class="slide">
+          <div class="slide-inner">
+            <div class="closer">
+              <p class="kicker animate" style="--i: 0">The whole thing in one line</p>
+              <h2 class="animate" style="--i: 1">Read and tell first.</h2>
+              <p class="animate" style="--i: 2">
+                Earn the track record, then earn the rope.
+              </p>
+              <p class="animate" style="--i: 3; color: var(--faint); font-size: 16px; margin-top: 26px">
+                Questions — and what you would point it at first.
+              </p>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <div class="kbd-hint">← → navigate · P print</div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const narrow = window.matchMedia("(max-width: 980px)");
+      const FRAME_W = 1720;
+      const FRAME_H = 900;
+      const GAP = 32;
+
+      function updateDeckScale() {
+        if (narrow.matches) {
+          root.style.setProperty("--deck-scale", "1");
+          return;
+        }
+        const w = Math.max(window.innerWidth - GAP, 0);
+        const h = Math.max(window.innerHeight - GAP, 0);
+        root.style.setProperty(
+          "--deck-scale",
+          String(Math.min(1, w / FRAME_W, h / FRAME_H))
+        );
+      }
+
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const nav = document.querySelector("#slideNav");
+      const progress = document.querySelector("#progressBar");
+      const currentIndex = document.querySelector("#currentIndex");
+      const totalIndex = document.querySelector("#totalIndex");
+      let active = 0;
+
+      const pad = (n) => String(n).padStart(2, "0");
+      totalIndex.textContent = pad(slides.length);
+
+      // Section index → first slide of that section
+      const navSections = [
+        {
+          index: 0,
+          no: "00",
+          title: "Opening",
+          subtitles: ["Why this exists", "Three things to get across"],
+        },
+        {
+          index: 2,
+          no: "01",
+          title: "The problem",
+          subtitles: ["1. The work nobody scheduled", "2. What it is, and is not"],
+        },
+        {
+          index: 4,
+          no: "02",
+          title: "How it works",
+          subtitles: ["1. Where it runs", "2. Git as control plane", "3. The four beats"],
+        },
+        {
+          index: 7,
+          no: "03",
+          title: "Picking the work",
+          subtitles: ["1. The grid", "2. Capability map", "3. Liveness vs content"],
+        },
+        {
+          index: 10,
+          no: "04",
+          title: "How much rope",
+          subtitles: ["1. The trust ladder", "2. Guardrails", "3. Prior art"],
+        },
+        {
+          index: 13,
+          no: "05",
+          title: "Status & your turn",
+          subtitles: ["1. Where it stands", "2. Adding a capability"],
+        },
+      ];
+
+      navSections.forEach((section) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "nav-item";
+        button.dataset.index = section.index;
+        button.innerHTML =
+          '<span class="nav-no">' + section.no + "</span>" +
+          "<span>" +
+          '<span class="nav-title">' + section.title + "</span>" +
+          section.subtitles
+            .map((s) => '<span class="nav-subtitle">' + s + "</span>")
+            .join("") +
+          "</span>";
+        button.addEventListener("click", () => showSlide(section.index));
+        nav.appendChild(button);
+      });
+
+      const navItems = Array.from(document.querySelectorAll(".nav-item"));
+
+      function sectionOf(slideIndex) {
+        let found = 0;
+        navSections.forEach((s, i) => {
+          if (slideIndex >= s.index) found = i;
+        });
+        return found;
+      }
+
+      function showSlide(index, skipHash) {
+        active = Math.max(0, Math.min(index, slides.length - 1));
+
+        slides.forEach((slide, i) => {
+          // re-trigger the entrance animation on every visit
+          if (i === active) {
+            slide.classList.remove("active");
+            void slide.offsetWidth;
+            slide.classList.add("active");
+          } else {
+            slide.classList.remove("active");
+          }
+        });
+
+        const currentSection = sectionOf(active);
+        navItems.forEach((item, i) => {
+          item.classList.toggle("active", i === currentSection);
+        });
+
+        currentIndex.textContent = pad(active + 1);
+        progress.style.width =
+          ((active + 1) / slides.length) * 100 + "%";
+
+        if (!skipHash) {
+          history.replaceState(null, "", "#" + (active + 1));
+        }
+      }
+
+      function next() { showSlide(active + 1); }
+      function prev() { showSlide(active - 1); }
+
+      document.addEventListener("keydown", (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        switch (e.key) {
+          case "ArrowRight":
+          case "ArrowDown":
+          case "PageDown":
+          case " ":
+            e.preventDefault(); next(); break;
+          case "ArrowLeft":
+          case "ArrowUp":
+          case "PageUp":
+            e.preventDefault(); prev(); break;
+          case "Home":
+            e.preventDefault(); showSlide(0); break;
+          case "End":
+            e.preventDefault(); showSlide(slides.length - 1); break;
+          case "p":
+          case "P":
+            e.preventDefault(); window.print(); break;
+        }
+      });
+
+      // click right half → next, left half → prev
+      document.querySelector("#stage").addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (e.clientX - rect.left > rect.width * 0.35) next();
+        else prev();
+      });
+
+      // swipe
+      let touchX = null;
+      document.addEventListener("touchstart", (e) => {
+        touchX = e.changedTouches[0].clientX;
+      }, { passive: true });
+      document.addEventListener("touchend", (e) => {
+        if (touchX === null) return;
+        const dx = e.changedTouches[0].clientX - touchX;
+        if (Math.abs(dx) > 50) dx < 0 ? next() : prev();
+        touchX = null;
+      }, { passive: true });
+
+      window.addEventListener("resize", updateDeckScale);
+      narrow.addEventListener("change", updateDeckScale);
+      updateDeckScale();
+
+      // deep links: #7 jumps to slide 7, and back/forward keep working
+      window.addEventListener("hashchange", () => {
+        const n = parseInt((location.hash || "").slice(1), 10);
+        if (Number.isFinite(n) && n > 0 && n - 1 !== active) showSlide(n - 1, true);
+      });
+
+      const fromHash = parseInt((location.hash || "").slice(1), 10);
+      showSlide(Number.isFinite(fromHash) && fromHash > 0 ? fromHash - 1 : 0, true);
+    })();
+  </script>
+</body>
+
+</html>
